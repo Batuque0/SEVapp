@@ -204,7 +204,7 @@
 
 <script>
 /* ===================== CONFIG ===================== */
-const APP_VERSION = '3.0.0';   // subir en cada publicación para que el botón "Actualizar app" aparezca
+const APP_VERSION = '3.1.0';   // subir en cada publicación para que el botón "Actualizar app" aparezca
 const DB_NAME = 'sevapp_db';
 const DB_VERSION = 2;
 const STORE = 'sevs';
@@ -291,7 +291,8 @@ let state = {
 };
 
 /* ===================== DATOS BASE Y EMPALME ===================== */
-const AB2_LIST = [2,3,4,5,6,8,10,13,16,20,25,32,40,50,65,80,100,125,160,200,250,320,400,500];
+const AB2_LIST = [2,3,4,5,6,8,10,13,16,20,25,32,40,50,65,80,100,125,160,200,250,320,400,500,
+                  650,850,1000,1500,2000];
 const MN_SHAPES = { 0.5:'circle', 5:'square', 20:'triangle' };
 const MN_COLORS_DARK  = { 0.5:'#5AA9E6', 5:'#3ED991', 20:'#FFB238' };
 const MN_COLORS_FIELD = { 0.5:'#073762', 5:'#0A6B38', 20:'#7A3A00' };
@@ -1547,15 +1548,25 @@ function renderDrawerContent(sev){
 }
 
 /* ===================== GRÁFICO (SVG) ===================== */
+// El eje llega hasta 1000 m por defecto y se extiende a 2000 m solo si hay algún valor > 500 m
+function ejeMaxAb2(series){
+  let maxAb2 = 0;
+  series.forEach(s => s.points.forEach(p => { if(p.ab2 > maxAb2) maxAb2 = p.ab2; }));
+  return maxAb2 > 500 ? 2000 : 1000;
+}
+
 function buildChartSvg(series, currentPoint){
   const W = 800, H = 620;
   const marginL = 56, marginR = 18, marginT = 14, marginB = 34;
   const plotW = W - marginL - marginR;
   const plotH = H - marginT - marginB;
-  const xMinDec = 0, xMaxDec = 3;
+
+  const xMinDec = 0;
+  const xMaxVal = ejeMaxAb2(series);
+  const xMaxDec = Math.log10(xMaxVal);
 
   let allRho = [];
-  series.forEach(s=> s.points.forEach(p=> allRho.push(p.rho)));
+  series.forEach(s => s.points.forEach(p => allRho.push(p.rho)));
   let yMinDec = 0, yMaxDec = 3;
   if(allRho.length){
     const mn = Math.min(...allRho), mx = Math.max(...allRho);
@@ -1570,15 +1581,18 @@ function buildChartSvg(series, currentPoint){
   let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" style="display:block;">`;
   svg += `<rect x="0" y="0" width="${W}" height="${H}" fill="none"/>`;
 
-  for(let dec=xMinDec; dec<=xMaxDec; dec++){
+  // Eje X: décadas de 1 a 1000, y 2000 como borde si el eje está extendido
+  for(let dec=0; dec<=3; dec++){
     for(let m=1; m<=9; m++){
       const val = m*Math.pow(10,dec);
-      if(Math.log10(val) > xMaxDec) continue;
-      const x = xPix(val), major = (m===1);
+      if(val > xMaxVal) continue;
+      const x = xPix(val), major = (m===1 || val===xMaxVal);
       svg += `<line x1="${x}" y1="${marginT}" x2="${x}" y2="${marginT+plotH}" stroke="${major?pal.gridMajor:pal.gridMinor}" stroke-width="${major?1:0.6}" opacity="${major?1:0.7}"/>`;
       if(major) svg += `<text x="${x}" y="${H-14}" fill="${pal.axisText}" font-size="12" font-weight="600" font-family="JetBrains Mono, monospace" text-anchor="middle">${val>=1000?val/1000+'k':val}</text>`;
     }
   }
+
+  // Eje Y
   for(let dec=yMinDec; dec<=yMaxDec; dec++){
     for(let m=1; m<=9; m++){
       const val = m*Math.pow(10,dec);
@@ -1588,10 +1602,12 @@ function buildChartSvg(series, currentPoint){
       if(major) svg += `<text x="${marginL-8}" y="${y+4}" fill="${pal.axisText}" font-size="12" font-weight="600" font-family="JetBrains Mono, monospace" text-anchor="end">${val>=1000?(val/1000)+'k':val}</text>`;
     }
   }
+
   svg += `<line x1="${marginL}" y1="${marginT}" x2="${marginL}" y2="${marginT+plotH}" stroke="${pal.axisLine}" stroke-width="1.5"/>`;
   svg += `<line x1="${marginL}" y1="${marginT+plotH}" x2="${marginL+plotW}" y2="${marginT+plotH}" stroke="${pal.axisLine}" stroke-width="1.5"/>`;
   svg += `<text x="${marginL+plotW/2}" y="${H-1}" fill="${pal.dimText}" font-size="11" font-weight="600" font-family="JetBrains Mono, monospace" text-anchor="middle">AB/2 (m)</text>`;
 
+  // Puntos
   const colors = mnColors();
   series.forEach(s=>{
     if(s.points.length===0) return;
